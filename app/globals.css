@@ -104,11 +104,11 @@ a { color: inherit; }
 
 /* Fichas (CSS). --tw = ancho de la ficha */
 .hand { display: flex; flex-wrap: wrap; gap: 3px; align-items: flex-end; }
-.t-xs { --tw: 17px; }
-.t-sm { --tw: 26px; }
+.t-xs { --tw: 21px; }
+.t-sm { --tw: 30px; }
 .t-md { --tw: 40px; }
 .t-lg { --tw: 52px; }
-.t-hand { --tw: min(48px, calc((100vw - 34px) / 14.5)); }
+.t-hand { --tw: var(--hw, 44px); }
 .tile {
   width: var(--tw); height: calc(var(--tw) * 1.36);
   display: inline-flex; align-items: center; justify-content: center;
@@ -220,8 +220,14 @@ input[type=text], input[type=email], input[type=password], input[type=number], s
 .me__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 4px; }
 .me__status { margin-left: auto; font-size: 13px; color: #bff5c9; }
 .me__help { margin: 6px 0 0; font-size: 12px; opacity: 0.75; }
-.hand--mine { flex-wrap: nowrap; gap: 2px; padding-top: 14px; }
-.drawn { margin-left: 5px; }
+.hand--mine {
+  /* Vertical: dos filas de 7 fichas grandes. Horizontal: una fila. */
+  --hw: min(54px, calc((100vw - 52px) / 7.25));
+  flex-wrap: wrap; gap: 3px; padding-top: 14px;
+  max-width: calc(var(--hw) * 7 + 3px * 6 + 8px);
+  margin: 0 auto;
+}
+.drawn { margin-left: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 44px; }
 .actions .btn { font-size: 17px; }
 .tutor-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
@@ -252,7 +258,10 @@ input[type=text], input[type=email], input[type=password], input[type=number], s
 
 @media (min-width: 700px) {
   .opp { font-size: 13px; }
-  .t-xs { --tw: 22px; }
+  .t-xs { --tw: 26px; }
+}
+@media (orientation: landscape) and (min-width: 640px) {
+  .hand--mine { --hw: min(56px, calc((100vw - 60px) / 14.8)); flex-wrap: nowrap; max-width: none; }
 }
 
 /* Aprender */
