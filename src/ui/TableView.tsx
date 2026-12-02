@@ -116,7 +116,7 @@ export default function TableView(p: TableProps) {
         const w = waitingTiles(h.myHand, h.melds[me]);
         return w.length ? `En espera de: ${w.map(tileName).join(', ')}` : 'A una ficha';
       }
-      return `Te faltan ${s} para estar a una ficha`;
+      return s === 1 ? "Te falta 1 para estar a una ficha" : `Te faltan ${s} para estar a una ficha`;
     }
     return null;
   }, [h.myHand, h.melds, me]);
