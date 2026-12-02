@@ -7,3 +7,4 @@ export * from './game.ts';
 export * from './bots.ts';
 export * from './money.ts';
 export * from './online.ts';
+export * from './clock.ts';

@@ -1,6 +1,7 @@
 import {
-  applyAction, autoPlayTimeouts, humansPending, newGame, nextHand, playerView, pointValueFor, runBots, settleMoney,
-  type Action, type BotLevel, type GameState, type MoneyMode,
+  CLOCK, applyAction, applyTimeout, chargeAction, effectiveBots, newClock, newGame, nextHand, playerView, pointValueFor,
+  runBots, schedule, settleMoney,
+  type Action, type BotLevel, type Clock, type GameState, type MoneyMode,
 } from '@/engine';
 import { HttpError, supabaseAdmin, type Profile } from './supabase';
 
@@ -47,10 +48,12 @@ export async function getRoom(code: string): Promise<Room> {
   return data as Room;
 }
 
-async function getState(roomId: string): Promise<{ state: GameState; version: number; deadline: string | null } | null> {
+async function getState(roomId: string): Promise<{ state: GameState; version: number; clock: Clock } | null> {
   const { data } = await supabaseAdmin().from('room_state').select('*').eq('room_id', roomId).maybeSingle();
-  return data ? { state: data.state as GameState, version: data.version, deadline: data.deadline } : null;
+  return data ? { state: data.state as GameState, version: data.version, clock: (data.clock as Clock | null) ?? newClock() } : null;
 }
+
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 export async function createRoom(me: Profile, settings: RoomSettings): Promise<Room> {
   if (settings.stake > me.balance) throw new HttpError(400, 'No tienes saldo suficiente para esa apuesta.');
@@ -101,20 +104,14 @@ export async function leaveRoom(me: Profile, code: string) {
   await saveRoom(room, { seats });
 }
 
+/** Máquinas de la sala (asientos sin persona). */
 function botLevels(room: Room): (BotLevel | null)[] {
   return room.seats.map((s) => (s.user_id ? null : s.bot ?? room.settings.botLevel));
 }
 
-function seatNames(room: Room): string[] {
+function seatNames(room: Room, clock?: Clock): string[] {
   let b = 0;
-  return room.seats.map((s) => (s.user_id ? s.name : `${BOT_NAMES[b++ % 3]}`));
-}
-
-function deadlineFor(room: Room, g: GameState): string | null {
-  const bots = botLevels(room);
-  if (g.finished) return null;
-  if (g.hand.phase === 'ended') return new Date(Date.now() + 45_000).toISOString();
-  return humansPending(g, bots).length ? new Date(Date.now() + room.settings.turnSeconds * 1000).toISOString() : null;
+  return room.seats.map((s, i) => (s.user_id ? `${s.name}${clock?.dq[i] ? ' (descalificado)' : ''}` : `${BOT_NAMES[b++ % 3]}`));
 }
 
 export async function startRoom(me: Profile, code: string, botLevel?: BotLevel) {
@@ -132,15 +129,27 @@ export async function startRoom(me: Profile, code: string, botLevel?: BotLevel) 
   const started: Room = { ...room, seats, settings };
   let g = newGame({ seed: Math.floor(Math.random() * 2 ** 31), totalHands: settings.totalHands, minPoints: settings.minPoints });
   g = runBots(g, botLevels(started));
+  const clock = schedule(newClock(), g, botLevels(started), Date.now(), settings.turnSeconds);
   const db = supabaseAdmin();
-  const { error } = await db.from('room_state').upsert({ room_id: room.id, state: g, version: 0, deadline: deadlineFor(started, g) });
+  const { error } = await db.from('room_state').upsert({ room_id: room.id, state: g, version: 0, deadline: iso(clock.deadline), clock });
   if (error) throw new HttpError(500, 'No se pudo guardar la partida.');
   if (!(await saveRoom(room, { seats, settings, status: 'playing' }))) throw new HttpError(409, 'La sala cambió, vuelve a intentarlo.');
 }
 
-async function finishRoom(room: Room, g: GameState) {
+async function finishRoom(room: Room, g: GameState, clock: Clock) {
   const db = supabaseAdmin();
   const money = settleMoney(g.scores, room.settings.stake, room.settings.mode);
+  // Descalificado: pierde la apuesta entera; lo que pierde de más se reparte entre los demás
+  const stake = room.settings.stake;
+  if (stake > 0) {
+    for (let s = 0; s < 4; s++) {
+      if (!clock.dq[s] || money[s] <= -stake) continue;
+      const extra = money[s] + stake;
+      money[s] = -stake;
+      const others = [0, 1, 2, 3].filter((x) => !clock.dq[x]);
+      others.forEach((x) => (money[x] = Math.round((money[x] + extra / others.length) * 100) / 100));
+    }
+  }
   const best = Math.max(...g.scores);
   for (let s = 0; s < 4; s++) {
     const uid = room.seats[s].user_id;
@@ -157,24 +166,27 @@ async function finishRoom(room: Room, g: GameState) {
   return { money, scores: g.scores };
 }
 
+type Mutation = { g: GameState; clock: Clock } | null;
+
 /** Cambia el estado de la partida con control de versión (reintenta si hubo choque). */
-async function mutateGame(code: string, fn: (room: Room, g: GameState) => GameState | null) {
+async function mutateGame(code: string, fn: (room: Room, g: GameState, clock: Clock) => Mutation) {
   const db = supabaseAdmin();
   for (let attempt = 0; attempt < 4; attempt++) {
     const room = await getRoom(code);
     if (room.status !== 'playing') throw new HttpError(400, 'La partida no está en juego.');
     const st = await getState(room.id);
     if (!st) throw new HttpError(500, 'Falta el estado de la partida.');
-    const g2 = fn(room, st.state);
-    if (!g2) return;
+    const res = fn(room, st.state, st.clock);
+    if (!res) return;
+    const { g: g2, clock } = res;
     const { data } = await db.from('room_state')
-      .update({ state: g2, version: st.version + 1, deadline: deadlineFor(room, g2) })
+      .update({ state: g2, version: st.version + 1, deadline: iso(clock.deadline), clock })
       .eq('room_id', room.id).eq('version', st.version).select('room_id');
     if (!data || data.length === 0) continue; // otro jugador actuó a la vez: reintentar
     const patch: Partial<Room> = {};
     if (g2.finished && g2.hand.phase === 'ended') {
       patch.status = 'finished';
-      patch.result = await finishRoom(room, g2);
+      patch.result = await finishRoom(room, g2, clock);
     }
     // Subir la versión de la sala avisa a todos por tiempo real
     for (let i = 0; i < 4; i++) {
@@ -193,29 +205,39 @@ function seatOf(room: Room, me: Profile): number {
 }
 
 export async function playAction(me: Profile, code: string, action: Action) {
-  await mutateGame(code, (room, g) => {
+  await mutateGame(code, (room, g, clock) => {
     const seat = seatOf(room, me);
+    if (clock.dq[seat]) throw new HttpError(403, 'Estás descalificado: una máquina juega por ti.');
+    const now = Date.now();
+    const charged = chargeAction(clock, seat, now, room.settings.turnSeconds);
     let next: GameState;
     try { next = applyAction(g, seat, action); } catch { throw new HttpError(400, 'Esa jugada ya no es posible.'); }
-    return runBots(next, botLevels(room));
+    const bots = botLevels(room);
+    next = runBots(next, effectiveBots(bots, charged));
+    return { g: next, clock: schedule(charged, next, bots, now, room.settings.turnSeconds) };
   });
 }
 
 export async function advanceHand(me: Profile, code: string) {
-  await mutateGame(code, (room, g) => {
+  await mutateGame(code, (room, g, clock) => {
     seatOf(room, me);
     if (g.hand.phase !== 'ended' || g.finished) return null;
-    return runBots(nextHand(g), botLevels(room));
+    const bots = botLevels(room);
+    const next = runBots(nextHand(g), effectiveBots(bots, clock));
+    return { g: next, clock: schedule(clock, next, bots, Date.now(), room.settings.turnSeconds) };
   });
 }
 
-/** Si a alguien se le acabó el tiempo, juega una máquina por él. */
+/** Se acabó un reloj: aviso y jugada automática, pasar en reclamos o siguiente mano. */
 export async function tick(code: string) {
   const room = await getRoom(code);
   if (room.status !== 'playing') return;
   const st = await getState(room.id);
-  if (!st?.deadline || new Date(st.deadline).getTime() > Date.now()) return;
-  await mutateGame(code, (r, g) => (g.finished && g.hand.phase === 'ended' ? null : autoPlayTimeouts(g, botLevels(r))));
+  if (!st?.clock.deadline || st.clock.deadline > Date.now()) return;
+  await mutateGame(code, (r, g, clock) => {
+    const res = applyTimeout(g, clock, botLevels(r), Date.now(), r.settings.turnSeconds);
+    return res ? { g: res.g, clock: res.clock } : null;
+  });
 }
 
 export async function roomView(me: Profile, code: string) {
@@ -232,11 +254,14 @@ export async function roomView(me: Profile, code: string) {
     names: seatNames(room),
     result: room.result,
     version: room.version,
+    serverNow: Date.now(),
+    turnSeconds: room.settings.turnSeconds,
+    bankSeconds: CLOCK.bank,
   };
-  if (room.status === 'lobby' || mySeat < 0) return { ...base, view: null, deadline: null };
+  if (room.status === 'lobby' || mySeat < 0) return { ...base, view: null, clock: null };
   const st = await getState(room.id);
-  if (!st) return { ...base, view: null, deadline: null };
-  return { ...base, view: playerView(st.state, mySeat), deadline: st.deadline };
+  if (!st) return { ...base, view: null, clock: null };
+  return { ...base, names: seatNames(room, st.clock), view: playerView(st.state, mySeat), clock: st.clock };
 }
 
 export async function myRooms(me: Profile) {

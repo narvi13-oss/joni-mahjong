@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, BotLevel, PlayerView } from '@/engine';
+import type { Action, BotLevel, Clock, PlayerView } from '@/engine';
 import { api, supabaseBrowser } from '@/lib/supabaseClient';
 import TableView from '@/ui/TableView';
 import { useSession } from '@/ui/useSession';
@@ -20,8 +20,18 @@ interface RoomView {
   result: { money: number[]; scores: number[] } | null;
   version: number;
   view: PlayerView | null;
-  deadline: string | null;
+  clock: Clock | null;
+  serverNow: number;
+  turnSeconds: number;
+  bankSeconds: number;
 }
+
+const WARNING_TEXT = [
+  '',
+  '⚠️ Aviso 1: se acabaron tus 30 segundos y tu banco de tiempo. Una máquina ha hecho esta jugada por ti.',
+  '⚠️ Aviso 2: se te volvió a acabar el tiempo. En el siguiente aviso quedarás descalificado.',
+  '❌ Descalificado: una máquina juega por ti el resto de la partida.',
+];
 
 const euros = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const WIND = ['東', '南', '西', '北'];
@@ -34,27 +44,39 @@ export default function SalaPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [warning, setWarning] = useState<string | null>(null);
   const lastVersion = useRef(-1);
+  const offset = useRef(0); // diferencia entre el reloj del servidor y el del móvil
+  const lastWarnings = useRef<number | null>(null);
+
+  const receive = useCallback((r: RoomView) => {
+    lastVersion.current = r.version;
+    offset.current = r.serverNow - Date.now();
+    if (r.clock && r.mySeat >= 0) {
+      const w = r.clock.warnings[r.mySeat];
+      if (lastWarnings.current !== null && w > lastWarnings.current) setWarning(WARNING_TEXT[Math.min(w, 3)]);
+      lastWarnings.current = w;
+    }
+    setRoom(r);
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const r = await api<RoomView>(`/api/rooms/${code}`);
-      lastVersion.current = r.version;
-      setRoom(r);
+      receive(r);
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-  }, [code]);
+  }, [code, receive]);
 
   const post = useCallback(async (body: unknown) => {
     setBusy(true);
     try {
       const r = await api<RoomView>(`/api/rooms/${code}`, body);
-      lastVersion.current = r.version;
-      setRoom(r);
+      receive(r);
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); await load(); }
     finally { setBusy(false); }
-  }, [code, load]);
+  }, [code, load, receive]);
 
   // Cargar y escuchar cambios en tiempo real (más un repaso cada 8 s por si se pierde algo)
   useEffect(() => {
@@ -71,20 +93,41 @@ export default function SalaPage() {
     return () => { clearInterval(poll); if (ch && sb) sb.removeChannel(ch); };
   }, [session, profile?.status, code, load]);
 
-  // Reloj del turno: al acabarse, el servidor hace jugar a una máquina
+  // Relojes: 30 s de turno, luego banco de tiempo; al acabarse, el servidor da aviso y juega una máquina
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, []);
-  const deadlineMs = room?.deadline ? new Date(room.deadline).getTime() : null;
-  const secondsLeft = deadlineMs ? Math.max(0, Math.ceil((deadlineMs - now) / 1000)) : null;
-  const ticked = useRef<string | null>(null);
+  const clock = room?.clock ?? null;
+  const serverNow = now + offset.current;
+  const ticked = useRef<number | null>(null);
   useEffect(() => {
-    if (room?.status === 'playing' && room.deadline && secondsLeft === 0 && ticked.current !== room.deadline) {
-      ticked.current = room.deadline;
+    if (room?.status === 'playing' && clock?.deadline && serverNow > clock.deadline + 300 && ticked.current !== clock.deadline) {
+      ticked.current = clock.deadline;
       post({ op: 'tick' });
     }
-  }, [secondsLeft, room?.deadline, room?.status, post]);
+  }, [serverNow, clock?.deadline, room?.status, post]);
+
+  let timer: { text: string; hurry: boolean } | null = null;
+  if (room && clock && clock.kind && clock.startedAt && room.status === 'playing') {
+    const elapsed = (serverNow - clock.startedAt) / 1000;
+    if (clock.kind === 'turn' && clock.turnSeat !== null) {
+      const who = clock.turnSeat === room.mySeat ? '' : `${room.names[clock.turnSeat]}: `;
+      if (elapsed < room.turnSeconds) {
+        const left = Math.ceil(room.turnSeconds - elapsed);
+        timer = { text: `${who}⏱ ${left}s`, hurry: left <= 5 && clock.turnSeat === room.mySeat };
+      } else {
+        const bankLeft = Math.max(0, Math.ceil(clock.bank[clock.turnSeat] - (elapsed - room.turnSeconds)));
+        timer = { text: `${who}🏦 Banco ${bankLeft}s`, hurry: clock.turnSeat === room.mySeat };
+      }
+    } else if (clock.kind === 'claims') {
+      timer = { text: `⏱ ${Math.max(0, Math.ceil(15 - elapsed))}s`, hurry: false };
+    } else if (clock.kind === 'handEnd') {
+      timer = { text: `Siguiente mano en ${Math.max(0, Math.ceil(45 - elapsed))}s`, hurry: false };
+    }
+  }
+  const myBank = room && clock && room.mySeat >= 0 ? Math.round(clock.bank[room.mySeat]) : null;
+  const myDq = !!(room && clock && room.mySeat >= 0 && clock.dq[room.mySeat]);
 
   if (loading) return <main className="table page"><p className="muted">Cargando…</p></main>;
   if (!session || profile?.status !== 'approved') {
@@ -158,9 +201,16 @@ export default function SalaPage() {
   const myMoney = room.result?.money?.[room.mySeat];
   return (
     <main className="table table--game">
-      {secondsLeft !== null && room.status === 'playing' && (
-        <div className={`timer ${secondsLeft <= 5 ? 'timer--hurry' : ''}`}>⏱ {secondsLeft}s</div>
+      {timer && <div className={`timer ${timer.hurry ? 'timer--hurry' : ''}`}>{timer.text}{myBank !== null && clock?.kind !== 'handEnd' ? ` · tu banco ${myBank}s` : ''}</div>}
+      {warning && (
+        <div className="modal" role="alertdialog" aria-modal="true">
+          <div className="modal__card">
+            <p style={{ fontSize: 18 }}>{warning}</p>
+            <div className="modal__actions"><button className="btn" onClick={() => setWarning(null)}>Entendido</button></div>
+          </div>
+        </div>
       )}
+      {myDq && <div className="money-banner">Estás descalificado: una máquina juega por ti.</div>}
       {error && <p className="notice notice--float" onClick={() => setError(null)}>{error}</p>}
       {room.status === 'finished' && room.result && room.settings.stake > 0 && myMoney !== undefined && (
         <div className="money-banner">Resultado: {euros(myMoney)} ficticios</div>
@@ -172,7 +222,7 @@ export default function SalaPage() {
         onNextHand={() => post({ op: 'next' })}
         onExit={() => router.push('/online')}
         pointValue={room.pointValue || undefined}
-        disabled={busy}
+        disabled={busy || myDq}
       />
     </main>
   );

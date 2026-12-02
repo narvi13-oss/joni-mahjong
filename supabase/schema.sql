@@ -53,8 +53,11 @@ create table if not exists public.room_state (
   room_id uuid primary key references public.rooms (id) on delete cascade,
   state jsonb not null,
   version int not null default 0,
-  deadline timestamptz
+  deadline timestamptz,
+  -- Relojes: banco de tiempo, avisos y descalificados por asiento
+  clock jsonb
 );
+alter table public.room_state add column if not exists clock jsonb;
 
 -- Movimientos de dinero ficticio
 create table if not exists public.money_ledger (
