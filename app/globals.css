@@ -1,0 +1,162 @@
+/* Joni's Mahjong — tapete verde, dorado y crema (colores del logo) */
+:root {
+  --felt-light: #22943f;
+  --felt: #157030;
+  --felt-dark: #0b4a1d;
+  --gold: #f5c518;
+  --gold-deep: #d99a06;
+  --cream: #fff6dc;
+  --ink: #1d1d1b;
+  --red: #c8102e;
+  --blue: #1f4fa3;
+  --green: #12823a;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--felt-dark);
+  color: var(--cream);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans SC', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a { color: inherit; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Tapete: degradado radial + trama suave de fieltro */
+.table {
+  min-height: 100dvh;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,0.018) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(0,0,0,0.035) 0 2px, transparent 2px 4px),
+    radial-gradient(ellipse at 50% 42%, var(--felt-light) 0%, var(--felt) 45%, var(--felt-dark) 100%);
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+
+/* Inicio */
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 44px);
+}
+.home__emblem img {
+  width: min(68vw, 46vh, 360px);
+  height: auto;
+  filter: drop-shadow(0 0 18px rgba(245, 197, 24, 0.35)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.35));
+  animation: emblem-in 700ms ease-out both;
+}
+.home__modes {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 380px);
+}
+.mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  text-decoration: none;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #ffd84a 0%, var(--gold) 45%, var(--gold-deep) 100%);
+  color: #3a2a00;
+  border: 2px solid #fff1a8;
+  box-shadow: 0 4px 0 #8a6200, 0 8px 18px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.mode-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a6200, 0 4px 10px rgba(0, 0, 0, 0.3); }
+.mode-btn__emoji { font-size: 28px; }
+.mode-btn__text { display: flex; flex-direction: column; }
+.mode-btn__text strong { font-size: 20px; letter-spacing: 0.3px; }
+.mode-btn__text small { font-size: 14px; opacity: 0.8; }
+
+/* Páginas interiores */
+.page { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+.page > * { width: min(100%, 760px); }
+.page__header { display: flex; align-items: center; gap: 16px; }
+.page__header h1 { margin: 0; color: var(--gold); font-size: 26px; }
+.page__note { margin: 0; opacity: 0.9; }
+.back { text-decoration: none; padding: 6px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.2); }
+.panel {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 241, 168, 0.25);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.panel h2 { margin: 0 0 12px; font-size: 18px; color: var(--gold); }
+.muted { opacity: 0.85; font-size: 15px; }
+.steps { margin: 0; padding-left: 20px; line-height: 1.8; }
+.btn {
+  font: inherit; font-weight: 700; cursor: pointer;
+  padding: 10px 16px; border-radius: 12px; border: 2px solid #fff1a8;
+  background: var(--gold); color: #3a2a00; box-shadow: 0 3px 0 #8a6200;
+}
+
+/* Fichas (provisionales en CSS) */
+.hand { display: flex; flex-wrap: wrap; gap: 4px; }
+.tile {
+  width: 40px; height: 54px;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #fffdf4 0%, var(--cream) 70%, #eadcb4 100%);
+  border-radius: 7px;
+  border-bottom: 5px solid #1f7a3a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+.tile--small { width: 30px; height: 40px; border-bottom-width: 4px; }
+.tile__num { font-size: 18px; }
+.tile__suit { font-size: 15px; margin-top: 2px; }
+.tile__honor { font-size: 24px; }
+.tile--suit0 .tile__num { color: var(--ink); }
+.tile--suit0 .tile__suit { color: var(--red); }
+.tile--suit1 { color: var(--blue); }
+.tile--suit2 { color: var(--green); }
+.tile--red { color: var(--red); }
+.tile--green { color: var(--green); }
+.tile--wind { color: var(--blue); }
+.tile--white .tile__honor {
+  width: 22px; height: 30px; border: 3px solid var(--blue); border-radius: 3px;
+}
+.tile--flower { color: #b0337a; }
+
+/* Pantalla de carga con 🫰 girando */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 45%, var(--felt-light) 0%, var(--felt) 45%, var(--felt-dark) 100%);
+  transition: opacity 450ms ease;
+}
+.splash--leaving { opacity: 0; pointer-events: none; }
+.spinner {
+  font-size: 72px;
+  line-height: 1;
+  display: inline-block;
+  animation: spin 1s linear infinite;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes emblem-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+  .home__emblem img { animation: none; }
+}
