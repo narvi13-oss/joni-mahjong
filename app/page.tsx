@@ -12,7 +12,7 @@ export default function Home() {
       <h1 className="sr-only">Joni&apos;s Mahjong</h1>
       <div className="home__emblem">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo/sello.png" alt="Joni's Mahjong" width={520} height={533} />
+        <img src="/logo/horizontal.png" alt="Joni's Mahjong" width={952} height={464} />
       </div>
       <nav className="home__modes" aria-label="Modos de juego">
         {MODES.map((m) => (

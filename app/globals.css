@@ -50,9 +50,10 @@ a { color: inherit; }
   gap: clamp(20px, 5vh, 44px);
 }
 .home__emblem img {
-  width: min(68vw, 46vh, 360px);
+  display: block;
+  width: min(94vw, 80vh, 560px);
   height: auto;
-  filter: drop-shadow(0 0 18px rgba(245, 197, 24, 0.35)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4));
   animation: emblem-in 700ms ease-out both;
 }
 .home__modes {
