@@ -102,3 +102,10 @@ begin
     alter publication supabase_realtime add table public.rooms;
   end if;
 end $$;
+
+-- Permisos de la API (por si el proyecto no los concede automáticamente)
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant select on public.profiles, public.rooms, public.money_ledger to authenticated;
+grant execute on function public.is_approved() to authenticated;
