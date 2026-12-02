@@ -1,20 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { dealHand, isWinningShape, tileName, waitingTiles } from '@/engine';
-import TileView from '@/ui/TileView';
+import { useEffect, useState } from 'react';
+import type { BotLevel } from '@/engine';
+import LocalGame, { type LocalSettings } from '@/ui/LocalGame';
 
-const randomSeed = () => Math.floor(Math.random() * 1e9);
+const LEVELS: { id: BotLevel; label: string }[] = [
+  { id: 'facil', label: 'Fácil' },
+  { id: 'medio', label: 'Medio' },
+  { id: 'dificil', label: 'Difícil' },
+];
+const DEFAULTS: LocalSettings = { levels: ['medio', 'medio', 'medio'], totalHands: 4, minPoints: 8, withFlowers: true, speed: 700 };
+const KEY = 'joni-single-settings';
 
-/**
- * Modo Single (en construcción). De momento: reparto de prueba con el motor real,
- * para ver las fichas y comprobar que el reparto y la detección de manos funcionan.
- */
 export default function SinglePage() {
-  // La semilla se elige en el navegador (no en el servidor) para que no cambie al hidratar.
-  const [seed, setSeed] = useState<number | null>(null);
-  useEffect(() => setSeed(randomSeed()), []);
+  const [settings, setSettings] = useState<LocalSettings>(DEFAULTS);
+  const [playing, setPlaying] = useState(false);
+  const [perBot, setPerBot] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(KEY);
+      if (saved) setSettings({ ...DEFAULTS, ...JSON.parse(saved) });
+    } catch { /* sin almacenamiento */ }
+  }, []);
+
+  const start = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* nada */ }
+    setPlaying(true);
+  };
+
+  if (playing) return <main className="table table--game"><LocalGame settings={settings} onExit={() => setPlaying(false)} /></main>;
+
+  const setAll = (l: BotLevel) => setSettings((s) => ({ ...s, levels: [l, l, l] }));
+  const setOne = (i: number, l: BotLevel) => setSettings((s) => ({ ...s, levels: s.levels.map((x, j) => (j === i ? l : x)) }));
 
   return (
     <main className="table page">
@@ -23,39 +42,59 @@ export default function SinglePage() {
         <h1>Single</h1>
       </header>
 
-      <p className="page__note">
-        Muy pronto: partida contra 3 máquinas (fácil, medio, difícil). Por ahora, un reparto de prueba con el motor de reglas.
-      </p>
+      <section className="panel">
+        <h2>Dificultad de las máquinas</h2>
+        {!perBot ? (
+          <div className="segmented">
+            {LEVELS.map((l) => (
+              <button key={l.id} className={settings.levels.every((x) => x === l.id) ? 'on' : ''} onClick={() => setAll(l.id)}>{l.label}</button>
+            ))}
+          </div>
+        ) : (
+          ['Bambú', 'Loto', 'Dragón'].map((n, i) => (
+            <div key={n} className="row">
+              <span>{n}</span>
+              <div className="segmented">
+                {LEVELS.map((l) => (
+                  <button key={l.id} className={settings.levels[i] === l.id ? 'on' : ''} onClick={() => setOne(i, l.id)}>{l.label}</button>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+        <label className="check">
+          <input type="checkbox" checked={perBot} onChange={(e) => setPerBot(e.target.checked)} /> Elegir por máquina
+        </label>
+      </section>
 
-      {seed !== null && <TestDeal seed={seed} onRedeal={() => setSeed(randomSeed())} />}
+      <section className="panel">
+        <h2>Partida</h2>
+        <div className="segmented">
+          <button className={settings.totalHands === 4 ? 'on' : ''} onClick={() => setSettings((s) => ({ ...s, totalHands: 4 }))}>Corta (4 manos)</button>
+          <button className={settings.totalHands === 16 ? 'on' : ''} onClick={() => setSettings((s) => ({ ...s, totalHands: 16 }))}>Completa (16)</button>
+        </div>
+        <div className="row">
+          <span>Puntos mínimos para ganar</span>
+          <div className="segmented">
+            {[8, 0].map((n) => (
+              <button key={n} className={settings.minPoints === n ? 'on' : ''} onClick={() => setSettings((s) => ({ ...s, minPoints: n }))}>{n === 8 ? '8 (MCR)' : 'Sin mínimo'}</button>
+            ))}
+          </div>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={settings.withFlowers} onChange={(e) => setSettings((s) => ({ ...s, withFlowers: e.target.checked }))} /> Jugar con flores
+        </label>
+        <div className="row">
+          <span>Velocidad de las máquinas</span>
+          <div className="segmented">
+            {[[1200, 'Lenta'], [700, 'Normal'], [300, 'Rápida']].map(([ms, label]) => (
+              <button key={ms} className={settings.speed === ms ? 'on' : ''} onClick={() => setSettings((s) => ({ ...s, speed: ms as number }))}>{label}</button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <button className="btn btn--big" onClick={start}>Empezar partida</button>
     </main>
-  );
-}
-
-function TestDeal({ seed, onRedeal }: { seed: number; onRedeal: () => void }) {
-  const deal = useMemo(() => dealHand(seed), [seed]);
-  const myHand = deal.hands[0];
-  const ganadora = isWinningShape(myHand);
-  // Sin la última ficha: ¿a qué fichas esperaría?
-  const waits = useMemo(() => waitingTiles(myHand.slice(0, 13)), [myHand]);
-
-  return (
-    <section className="panel">
-      <h2>Tu mano (Este, 14 fichas)</h2>
-      <div className="hand">
-        {myHand.map((t, i) => <TileView key={i} tile={t} />)}
-      </div>
-      {deal.flowers[0].length > 0 && (
-        <p className="muted">Flores: {deal.flowers[0].map((f) => tileName(f)).join(', ')}</p>
-      )}
-      <p className="muted">
-        ¿Mano ganadora ya? {ganadora ? '¡Sí! (Mahjong de salida)' : 'No'} · Quedan {deal.wall.remaining} fichas en el muro
-      </p>
-      <p className="muted">
-        Esperas si quitas la última ficha:{' '}
-        {waits.length ? waits.map((t) => tileName(t)).join(', ') : 'ninguna todavía'}
-      </p>
-      <button className="btn" onClick={onRedeal}>Repartir otra vez</button>
-    </section>
   );
 }
