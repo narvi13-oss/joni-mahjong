@@ -288,3 +288,19 @@ input[type=text], input[type=email], input[type=password], input[type=number], s
 .btn--right { background: #2fbf5b; color: #fff; border-color: #b8ffcb; box-shadow: 0 3px 0 #0b6b2a; }
 .btn--wrong { background: var(--red); color: #fff; border-color: #ffc2c2; box-shadow: 0 3px 0 #7a0016; }
 a.btn { display: inline-block; text-align: center; text-decoration: none; }
+
+/* Online */
+.form { display: grid; gap: 10px; margin-top: 10px; }
+.form label { display: grid; gap: 4px; font-size: 14px; }
+.notice { background: rgba(245, 197, 24, 0.15); border: 1px solid rgba(245, 197, 24, 0.5); border-radius: 10px; padding: 8px 10px; }
+.notice--float { position: fixed; top: 48px; left: 12px; right: 12px; z-index: 60; background: #3a2a00; cursor: pointer; }
+.gold { color: var(--gold); }
+.profile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.room-link { display: flex; flex-direction: column; gap: 2px; padding: 10px; margin-bottom: 8px; border-radius: 10px; background: rgba(0,0,0,0.2); text-decoration: none; }
+.room-link strong { color: var(--gold); letter-spacing: 2px; }
+.seats { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.seats li { display: flex; gap: 10px; align-items: center; }
+.timer { position: fixed; top: 8px; right: 10px; z-index: 40; background: rgba(0,0,0,0.5); border: 1px solid var(--gold); border-radius: 20px; padding: 3px 10px; font-weight: 700; font-size: 14px; }
+.timer--hurry { background: var(--red); }
+.money-banner { text-align: center; font-weight: 800; color: var(--gold); padding: 6px; }
+.user-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(255,241,168,0.15); }
