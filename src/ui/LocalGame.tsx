@@ -27,12 +27,17 @@ interface Props {
 }
 
 export default function LocalGame({ settings, tutor = false, onExit }: Props) {
-  const [game, setGame] = useState<GameState>(() => newGame({
-    seed: Math.floor(Math.random() * 2 ** 31),
-    totalHands: settings.totalHands,
-    minPoints: settings.minPoints,
-    withFlowers: settings.withFlowers,
-  }));
+  // La partida se crea en el navegador (semilla aleatoria) para no chocar con el render del servidor.
+  const [game, setGame] = useState<GameState | null>(null);
+  useEffect(() => {
+    setGame(newGame({
+      seed: Math.floor(Math.random() * 2 ** 31),
+      totalHands: settings.totalHands,
+      minPoints: settings.minPoints,
+      withFlowers: settings.withFlowers,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [showHints, setShowHints] = useState(tutor);
   const [showHands, setShowHands] = useState(false);
@@ -46,12 +51,13 @@ export default function LocalGame({ settings, tutor = false, onExit }: Props) {
 
   // Turnos de las máquinas
   useEffect(() => {
-    if (game.hand.phase === 'ended') return;
+    if (!game || game.hand.phase === 'ended') return;
     const bots = pendingSeats(game).filter((s) => s !== HUMAN);
     if (bots.length === 0) return;
     const delay = game.hand.phase === 'discard' ? settings.speed : Math.min(250, settings.speed);
     const timer = setTimeout(() => {
       setGame((cur) => {
+        if (!cur) return cur;
         let g = cur;
         for (const s of pendingSeats(cur).filter((x) => x !== HUMAN)) {
           if (g.hand.phase === 'ended' || !pendingSeats(g).includes(s)) continue;
@@ -64,14 +70,15 @@ export default function LocalGame({ settings, tutor = false, onExit }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game]);
 
-  const view = playerView(game, HUMAN);
+  const view = game ? playerView(game, HUMAN) : null;
   const advice = useMemo(() => {
-    if (!showHints || view.legal.length === 0) return null;
+    if (!view || !showHints || view.legal.length === 0) return null;
     try { return decide(view, 'dificil', 1); } catch { return null; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, showHints]);
 
   const act = (a: Action) => {
+    if (!game) return;
     try {
       if (tutor) setUndoStack((s) => [...s.slice(-30), game]);
       setGame(applyAction(game, HUMAN, a));
@@ -105,19 +112,23 @@ export default function LocalGame({ settings, tutor = false, onExit }: Props) {
       <button className="btn btn--ghost btn--small" onClick={() => {
         const nm = minPoints === 0 ? 8 : 0;
         setMinPoints(nm);
-        setGame((g) => ({ ...g, options: { ...g.options, minPoints: nm } }));
+        setGame((g) => (g ? { ...g, options: { ...g.options, minPoints: nm } } : g));
       }}>
         Mínimo: {minPoints} pts
       </button>
     </div>
   ) : null;
 
+  if (!game || !view) {
+    return <div className="splash" role="status" aria-label="Cargando"><span className="spinner" aria-hidden="true">🫰</span></div>;
+  }
+
   return (
     <TableView
       view={view}
       names={names}
       onAction={act}
-      onNextHand={() => setGame((g) => nextHand(g))}
+      onNextHand={() => setGame((g) => (g ? nextHand(g) : g))}
       onNewGame={restart}
       onExit={onExit}
       advice={advice}
