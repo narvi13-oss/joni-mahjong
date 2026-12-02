@@ -108,7 +108,7 @@ a { color: inherit; }
 .t-sm { --tw: 26px; }
 .t-md { --tw: 40px; }
 .t-lg { --tw: 52px; }
-.t-hand { --tw: min(46px, calc((100vw - 40px) / 14.8)); }
+.t-hand { --tw: min(48px, calc((100vw - 34px) / 14.5)); }
 .tile {
   width: var(--tw); height: calc(var(--tw) * 1.36);
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
@@ -236,7 +236,7 @@ input[type=text], input[type=email], input[type=password], input[type=number], s
 .me__status { margin-left: auto; font-size: 13px; color: #bff5c9; }
 .me__help { margin: 6px 0 0; font-size: 12px; opacity: 0.75; }
 .hand--mine { flex-wrap: nowrap; gap: 2px; padding-top: 14px; }
-.drawn { margin-left: 8px; }
+.drawn { margin-left: 5px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 44px; }
 .actions .btn { font-size: 17px; }
 .tutor-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
@@ -269,3 +269,22 @@ input[type=text], input[type=email], input[type=password], input[type=number], s
   .opp { font-size: 13px; }
   .t-xs { --tw: 22px; }
 }
+
+/* Aprender */
+.lessons { display: grid; gap: 10px; }
+.lesson {
+  display: flex; gap: 14px; align-items: center; text-decoration: none;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 241, 168, 0.3); border-radius: 14px; padding: 14px;
+}
+.lesson span { display: flex; flex-direction: column; gap: 4px; }
+.lesson strong { font-size: 18px; color: var(--gold); }
+.lesson small { opacity: 0.85; }
+.lesson .lesson__n {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--gold); color: #3a2a00; font-weight: 800; font-size: 20px;
+}
+.quiz__tile { display: flex; justify-content: center; margin: 8px 0 14px; }
+.quiz__options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn--right { background: #2fbf5b; color: #fff; border-color: #b8ffcb; box-shadow: 0 3px 0 #0b6b2a; }
+.btn--wrong { background: var(--red); color: #fff; border-color: #ffc2c2; box-shadow: 0 3px 0 #7a0016; }
+a.btn { display: inline-block; text-align: center; text-decoration: none; }
